@@ -4,12 +4,28 @@
   "displayName": "Subversion",
   "version": "0.1.4",
   "pluginAPIVersion": 0,
-  "requires": { "vcsProviders": 0 },
-  "requiresTools": ["node"],
+  "requires": { "toolDefinitions": 0, "vcsProviders": 0 },
+  "requiresTools": ["io.github.lithe-idea.svn-support:node"],
   "vendor": { "id": "io.github.lithe-idea", "displayName": "Lithe Community", "signatureRequirement": "none" },
   "permissions": ["languageServer.launch", "process.vcs"],
   "activationEvents": ["onVcsRoot:svn"],
   "languages": [],
+  "toolDefinitions": [
+    {
+      "id": "io.github.lithe-idea.svn-support:node",
+      "displayName": "Node.js",
+      "executableLayouts": [{ "path": "bin/node", "platforms": ["macos", "linux"] }],
+      "executables": [{ "id": "shell", "kind": "command", "command": "node" }],
+      "commands": ["node"],
+      "version": { "arguments": ["--version"], "pattern": "^v(\\d+(?:\\.\\d+)*)" },
+      "discovery": [
+        { "root": { "kind": "home" }, "pattern": ".local/share/mise/installs/node/latest" },
+        { "root": { "kind": "absolute", "path": "/opt/homebrew/opt" }, "pattern": "node", "platforms": ["macos"] },
+        { "root": { "kind": "absolute", "path": "/usr/local/opt" }, "pattern": "node", "platforms": ["macos"] }
+      ],
+      "launch": ["${executable}", "${runtimeArguments}", "${entry}", "${arguments}"]
+    }
+  ],
   "vcsProviders": [
     {
       "id": "svn",
@@ -24,7 +40,7 @@
       },
       "launch": {
         "kind": "runtime",
-        "tool": "node",
+        "tool": "io.github.lithe-idea.svn-support:node",
         "minimumVersion": "20.3",
         "entry": "provider/svn-provider.mjs"
       },

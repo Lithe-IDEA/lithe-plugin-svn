@@ -12,10 +12,14 @@ shipped in the package.
 Apache Subversion and Node.js are user-provided tools and are not
 redistributed.
 
-The Lithe Store listing icon in assets/ comes from the JetBrains
-IntelliJ Platform Community repository, licensed under the Apache License,
-Version 2.0, at revision c7f91397daa3a961b4e78bc634fe467a0a7d9ade:
+The Lithe Store listing icon assets/subversion.svg is the Apache Subversion
+logo from Devicon (https://github.com/devicons/devicon,
+icons/subversion/subversion-original.svg at revision
+32fe1d3b3f36ad11f90ab94f7db59738139c2bf6), Copyright (c) 2015 konpa, licensed
+under the MIT License (a copy is in assets/LICENSE-devicon-MIT.txt), used
+unmodified. It uses fills only, which the host needs because it tints stroked
+outlines black. It is not part of the plugin package.
 
-  subversion.svg   platform/icons/src/expui/general/vcs.svg
-
-It is a generic version control icon, not the Apache Subversion logo.
+Apache Subversion is a trademark of The Apache Software Foundation. The logo is
+used only to identify Subversion support; Lithe is not affiliated with the
+Apache Software Foundation.

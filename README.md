@@ -151,7 +151,9 @@ provider session and Core process even when an assertion fails.
 
 CI tests and builds the backend for all three archives, runs the scenario on
 macOS and Windows, and validates the archives against Lithe Store's rules.
-Pushing a tag `v<version>` that matches `plugin.json` publishes them.
+Pushing a tag `v<version>` that matches `plugin.json` publishes them, with the
+`## <version>` section of `CHANGELOG.md` as the release notes; the release
+fails when that section is missing, so add it before tagging.
 
 ## License
 

@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { runProcess } from '../vendor/lithe-plugin-sdk/src/index.mjs';
-import { repository } from './verify-sdk.mjs';
+import { coreRepository, repository } from './repository.mjs';
+import { run } from './run.mjs';
 
 export const target = join(repository, '.artifacts/core-target');
 export const digest = async (file) => createHash('sha256').update(await readFile(file)).digest('hex');
 export async function git(source, args) {
-  const result = await runProcess('git', ['-C', source, ...args], { signal: AbortSignal.timeout(15000), maxOutputBytes: 8 * 1024 * 1024 });
+  const result = await run('git', ['-C', source, ...args], { timeoutMs: 15000 });
   if (result.exitCode !== 0 || result.truncated) throw new Error(`Core source verification failed: ${result.stderr}`);
   return result.stdout.trim();
 }
@@ -37,8 +37,7 @@ export async function identifyCore(source, ref, workingTree, expectedRepository)
 /** Revalidate source and binary identity before any integration request. */
 export async function verifyPreparedCore(binary, harness) {
   const prepared = JSON.parse(await readFile(join(target, 'prepared.json'), 'utf8'));
-  const lock = JSON.parse(await readFile(join(repository, 'sdk.lock.json'), 'utf8'));
-  const current = await identifyCore(prepared.source, prepared.ref, prepared.workingTree, lock.coreSource.repository);
+  const current = await identifyCore(prepared.source, prepared.ref, prepared.workingTree, coreRepository);
   if (JSON.stringify(current) !== JSON.stringify(prepared.identity)) throw new Error('Core source changed after preparation; run prepare-core again.');
   if (prepared.harnessSha256 !== await digest(harness) || prepared.binarySha256 !== await digest(binary)) throw new Error('Core harness or binary changed after preparation.');
 }

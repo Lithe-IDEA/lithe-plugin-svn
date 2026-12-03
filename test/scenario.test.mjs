@@ -1,6 +1,7 @@
 // End-to-end scenario of the plugin package against Lithe Core and a real
-// `svn` client on a `file://` repository. The package is assembled by
-// scripts/package.mjs, so the test runs exactly what is shipped: root
+// `svn` client on a `file://` repository. The package for this machine is
+// assembled by scripts/package.mjs from the backend that
+// scripts/build-backend.mjs built, so the test runs exactly what is shipped: root
 // detection from the manifest, the launch plan, the negotiation, and every
 // operation through `lsp.vcsRequest`, including the failures a provider
 // must tell apart (out of date, conflict) and the moves svn must record.
@@ -14,7 +15,8 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, unlink, writeFil
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import test from 'node:test';
-import { buildPackage } from '../scripts/package.mjs';
+import { pathToFileURL } from 'node:url';
+import { assemble, hostPlatform } from '../scripts/package.mjs';
 import { Core, integrationSkip } from './support/core.mjs';
 
 const VCS = 'svn';
@@ -27,11 +29,13 @@ const VCS = 'svn';
  */
 const NO_TIMESTAMP_SLEEP = { SVN_I_LOVE_CORRUPTED_WORKING_COPIES_SO_DISABLE_SLEEP_FOR_TIMESTAMPS: 'yes' };
 
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
 /** The `svn` client from `LITHE_SVN`, or the first one on PATH. */
 function svnExecutable() {
   if (process.env.LITHE_SVN) return process.env.LITHE_SVN;
-  for (const directory of (process.env.PATH ?? '').split(delimiter)) {
-    const candidate = join(directory, 'svn');
+  for (const directory of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const candidate = join(directory, `svn${EXE}`);
     try {
       accessSync(candidate, constants.X_OK);
       return candidate;
@@ -143,7 +147,7 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const core = await Core.start(t);
 
-  const { directory: packageDirectory } = await buildPackage(join(scratch, 'dist'));
+  const packageDirectory = assemble(hostPlatform(), join(scratch, 'dist'));
   const packageBefore = await listing(packageDirectory);
   const manifest = JSON.parse(await readFile(join(packageDirectory, 'plugin.json'), 'utf8'));
   const validated = await core.call('plugins.declarative.validate', { manifest });
@@ -152,8 +156,8 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   // Revision 1 creates trunk, revision 2 the files the scenario changes.
   const svn = svnRunner(svnPath, join(scratch, 'svn-config'));
   const repository = join(scratch, 'repository');
-  execFileSync(join(dirname(svnPath), 'svnadmin'), ['create', repository], { timeout: 30_000 });
-  const trunk = `file://${repository}/trunk`;
+  execFileSync(join(dirname(svnPath), `svnadmin${EXE}`), ['create', repository], { timeout: 30_000 });
+  const trunk = `${pathToFileURL(repository).href}/trunk`;
   svn(scratch, ['mkdir', '-m', 'Create trunk', '--username', 'alice', trunk]);
   const workspace = join(scratch, 'workspace');
   const other = join(scratch, 'other');
@@ -188,36 +192,14 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   });
   assert.equal(plan.status, 'ok', JSON.stringify(plan));
   assert.deepEqual(plan.plan.vcsProvider.tool.commands, ['svn']);
-  const { tool, entry, minimumVersion, runtimeArguments = [] } = plan.plan.launch;
-  const registry = { plugins: [{ manifest }] };
-  const platform = process.platform === 'darwin' ? 'macos' : 'linux';
-  const discovery = await core.call('toolchains.discoveryPlan', { registry, platform });
-  assert.equal(discovery.status, 'ok', JSON.stringify(discovery));
-  assert.ok(discovery.plan.tools.some((item) => item.tool === tool),
-    `toolchain ${tool} is unavailable: definitionUnavailable`);
-
-  const nodeExecutable = await realpath(process.execPath);
-  const nodeBin = dirname(nodeExecutable);
-  const nodeHome = dirname(nodeBin);
-  const resolved = await core.call('toolchains.resolve', {
-    registry, platform, tool, minimumVersion, workspaceRoot: workspace, directory: '.',
-    operationID: 'svn-node', generation: 1, fixed: { home: nodeHome },
-    filesystem: [workspace, nodeHome, nodeBin, nodeExecutable].map((path) => ({
-      path, canonicalPath: path, kind: path === nodeExecutable ? 'file' : 'directory', executable: path === nodeExecutable,
-    })),
-    probes: [{ executable: nodeExecutable, exitCode: 0, output: process.version }],
-  });
-  assert.equal(resolved.resolution?.outcome.kind, 'resolved', JSON.stringify(resolved));
-  const { executable, home } = resolved.resolution.outcome.selection;
-  const launch = await core.call('toolchains.instantiateLaunch', {
-    registry, tool, executable, home, entry, runtimeArguments, arguments: plan.plan.arguments,
-  });
-  assert.equal(launch.status, 'ok', JSON.stringify(launch));
+  // The provider is the package's own program: no runtime to resolve.
+  assert.equal(plan.plan.launch.kind, 'packaged', JSON.stringify(plan.plan.launch));
+  const executable = join(packageDirectory, plan.plan.launch.path);
   const session = await core.startSession({
     providerId: `vcsProvider:${manifest.id}:${VCS}`,
     pluginId: manifest.id,
-    executable: launch.launch.executable,
-    arguments: launch.launch.arguments,
+    executable,
+    arguments: plan.plan.arguments ?? [],
     workspace,
     environment: NO_TIMESTAMP_SLEEP,
   });

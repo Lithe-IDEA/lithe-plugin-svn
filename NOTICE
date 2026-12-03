@@ -1,16 +1,13 @@
 Subversion plugin for Lithe
 Copyright 2026 Lithe contributors
 
-This project includes the Apache-2.0 licensed Lithe Node plugin SDK and
-test support. The SDK is the released Node.js SDK 0.5.0 from
-Lithe-IDEA/Lithe-core-rust (tag sdk-node-v0.5.0); test support comes from
-the Lithe host repository. Exact upstream paths, release archive SHA-256, Git
-revisions and per-file SHA-256 hashes are recorded in sdk.lock.json. The SDK's
-runtime modules are copied into the plugin at build time; test support is never
-shipped in the package.
+The backend is built with the Apache-2.0 licensed Lithe Rust plugin SDK
+from Lithe-IDEA/Lithe-core-rust, pinned by commit in backend/Cargo.toml. Each
+package carries THIRD_PARTY_LICENSES.txt with the license of every crate
+linked into the backend. Test support under vendor/lithe-testing comes from
+the Lithe host repository and is never shipped in the package.
 
-Apache Subversion and Node.js are user-provided tools and are not
-redistributed.
+Apache Subversion is a user-provided tool and is not redistributed.
 
 The Lithe Store listing icon assets/subversion.svg is the Apache Subversion
 logo from Devicon (https://github.com/devicons/devicon,

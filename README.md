@@ -1,48 +1,45 @@
-# Subversion for Lithe (macOS)
+# Subversion for Lithe
 
-Subversion is a community VCS provider plugin for Lithe. It lets Lithe's
-version control tool window show and commit the changes of Subversion working
-copies in an open project: status, diff against the base, history, annotate,
-check-in, rollback, update, conflict resolution, and moves through svn.
+Subversion is a community VCS provider plugin for Lithe on macOS and Windows.
+It lets Lithe's version control tool window show and commit the changes of
+Subversion working copies in an open project: status, diff against the base,
+history, annotate, check-in, rollback, update, conflict resolution, and moves
+through svn.
 
-**0.1.4 is a stable release** compatible with Lithe Desktop 0.8.20+ and eligible
-for [Lithe Store](https://github.com/Lithe-IDEA/Lithe-store). This repository's
-integration scenario verifies the assembled package against a compatible Lithe
-Core checkout and a real `svn` client.
+The backend is a native program built with the official
+[Rust plugin SDK](https://github.com/Lithe-IDEA/Lithe-core-rust/tree/main/shared/plugins/sdk/rust).
+Lithe starts it straight from the package, so no runtime such as Node.js has to
+be installed or found. Archives exist for macOS (one universal binary for Apple
+Silicon and Intel) and for Windows x64 and ARM64.
 
 The plugin requires a Lithe host supporting the declarative plugin contract v0
 (`schemaVersion: 0`, `pluginAPIVersion: 0`, `requires: { "vcsProviders": 0 }`)
-and structured plugin diagnostics (`litheLogging: 0`). Older hosts refuse to
-install it; stable Lithe 0.6.7 users should keep using 0.1.0. Windows is not
-supported yet. The plugin uses the released Node.js SDK 0.5.0, pinned by tag
-and SHA-256 in `sdk.lock.json`, speaking `litheLogging: 0` and `litheVcs: 0`.
+and structured plugin diagnostics (`litheLogging: 0`). The integration scenario
+verifies the shipped package against Lithe Core and a real `svn` client.
 
 ## Install
 
-Install Subversion 1.8 or newer (for example `brew install subversion`) and
-Node.js 20.3 or newer first. Node runs the provider; svn is not bundled and is
-the client you already use, with its own configuration and credential cache.
+Install Subversion 1.8 or newer first: for example `brew install subversion`
+on macOS, or [SlikSVN](https://sliksvn.com/download/) or TortoiseSVN with its
+command line tools on Windows. svn is not bundled; the plugin uses the client
+you already use, with its own configuration and credential cache.
 
 Install Subversion from [Lithe Store](https://github.com/Lithe-IDEA/Lithe-store),
-or download `svn-support-0.1.4-darwin.zip` from
-[Releases](https://github.com/Lithe-IDEA/lithe-plugin-svn/releases), or build it
-with `node scripts/package.mjs`.
-In Lithe, if installing from disk, choose Settings → Plugins → Install from Disk,
-select the ZIP, review the provider command, the svn client and its network use,
-and restart. Enable Subversion, then open a project that is, or contains, a
-Subversion working copy.
-
-In Settings → Build, Execution, Deployment → Toolchains, select **Node.js**
-declared by **Subversion** to check or choose an installation. The directory
-should contain `bin/node`. Automatic discovery checks the shell's `node`,
-mise's default `latest` link, and the standard macOS Homebrew locations.
+or download the archive for your system from
+[Releases](https://github.com/Lithe-IDEA/lithe-plugin-svn/releases)
+(`svn-support-<version>-darwin.zip`, `-windows-x64.zip` or `-windows-arm64.zip`).
+When installing from disk, choose Settings → Plugins → Install from Disk,
+select the ZIP, and review the provider program, the svn client and its
+network use. Then open a project that is, or contains, a Subversion working
+copy.
 
 ## How it works
 
 The plugin ID is `io.github.lithe-idea.svn-support`. The manifest declares a
 `.svn` marker for working copy detection and `.svn/wc.db` as a metadata path.
-When a compatible host needs a provider for a working copy, it starts
-`node provider/svn-provider.mjs --stdio` and sends operations defined by the
+When a compatible host needs a provider for a working copy, it starts the
+packaged `bin/svn-provider` (`bin/svn-provider.exe` on Windows) and sends
+operations defined by the
 [Core VCS provider contract](https://github.com/Lithe-IDEA/Lithe-core-rust/blob/main/rust/contracts/vcs-provider-v1.md).
 The provider runs the user's `svn` in the working copy root. Its output parser
 converts XML from `status`, `info`, `log`, and `blame` into contract replies.
@@ -53,6 +50,12 @@ cache answers and the provider never sees a password. It runs with a UTF-8
 classified. Commands that change the working copy or the repository are shown
 in Lithe's console; reads are not. Working copies older than format 1.7 (one
 `.svn` per directory) are reported as unsupported.
+
+On Windows, paths are reported with `/` separators and errors show paths
+relative to the root whichever separator svn printed. Targets are passed on
+the command line rather than through `--targets`, because svn reads that file
+in the system's ANSI code page and would mangle non-ASCII names; only a
+selection too long for one command line uses the file.
 
 | Operation | svn | Notes |
 | --- | --- | --- |
@@ -88,10 +91,10 @@ branches/switch, relocate, and merge tracking.
 
 ## Diagnostic logs
 
-Version 0.1.4 requires a host offering `litheLogging: 0`. The vendored official
-Node SDK 0.5.0 sends typed `lithe/log` notifications to the host's catalog and
-writer, in the current session's `plugins/io.github.lithe-idea.svn-support/host`
-channel. Provider process and protocol facts remain in `vcs/svn`. The SDK owns each request's
+The plugin requires a host offering `litheLogging: 0`. The Rust SDK sends typed
+`lithe/log` notifications to the host's catalog and writer, in the current
+session's `plugins/io.github.lithe-idea.svn-support/host` channel. Provider
+process and protocol facts remain in `vcs/svn`. The SDK owns each request's
 terminal event: meaningful success is INFO, failed operations are ERROR, and
 cancelled requests are not errors. Repeated background status/base-content
 successes are suppressed; their failures remain visible.
@@ -102,80 +105,53 @@ copies history XML, source, command arguments, repository addresses or credentia
 into diagnostics. VCS console output remains separate from logs. The SDK does
 not print raw exception messages or stack traces for failed requests.
 
-Use Lithe's log window and diagnostic export. The vendored SDK files are
-byte-identical to the released Node.js SDK 0.5.0 archive, as pinned by
-`sdk.lock.json`. No plugin writer, log directory or idle task is added.
-Windows still uses v1 logging; no Windows v2 acceptance is claimed.
+Use Lithe's log window and diagnostic export. The plugin adds no writer, log
+directory or idle task of its own.
 
 ## Development
 
 ```sh
-node --test test/svn-output.test.mjs test/xml.test.mjs   # parsing, no svn needed
-node scripts/verify-sdk.mjs                               # vendored SDK matches sdk.lock.json
-node scripts/verify-sdk.mjs --download                    # ... and the released SDK archive
-node scripts/package.mjs                                  # dist/ ZIP and SHA-256
+cd backend && cargo test --locked && cd ..   # parsing and helpers, no svn needed
+node scripts/build-backend.mjs darwin        # or windows-x64 / windows-arm64, on that system
+node scripts/package.mjs --platforms darwin  # dist/ ZIP and SHA-256
 ```
 
-`provider/svn-output.mjs` and `provider/xml.mjs` are pure and tested against
-output recorded from a real svn (`test/fixtures/`). After a Subversion
+`backend/src/svn_output.rs` and `backend/src/xml.rs` are pure and tested
+against output recorded from a real svn (`test/fixtures/`). After a Subversion
 upgrade, re-record with `scripts/record-fixtures.sh` and review the diff.
 
-The scenario test runs the assembled package through Lithe Core's public JSON
-API, exactly as the host starts it, against a throwaway `file://` repository.
-It needs svn, Rust, and the selected Core source checked out at
-`.artifacts/lithe-core`, and the Core source must offer `litheLogging: 0`. See
-**Core integration source** below for strict source verification, local
-unpublished working-tree validation and the full command.
+The backend depends on the Rust SDK by its Core commit (`rev` in
+`backend/Cargo.toml`); `scripts/build-backend.mjs` writes the licenses of every
+crate it links into `THIRD_PARTY_LICENSES.txt` next to the program.
+
+The scenario test assembles the package for the current system and runs it
+through Lithe Core's public JSON API, exactly as the host starts it, against a
+throwaway `file://` repository. It needs svn, Rust, the built backend, and a
+Core checkout. By default `prepare-core` uses `.artifacts/lithe-core` at the
+Core commit the SDK is pinned to, which is what CI checks out:
 
 ```sh
 node scripts/prepare-core.mjs
 LITHE_SVN_INTEGRATION=1 node scripts/test.mjs
 ```
 
-`LITHE_SVN` selects an svn client other than the first on `PATH`. Every Core
-request and provider event wait is bounded, and each test stops its provider
-session and Core process even when an assertion fails.
-
-## Updating the SDK
-
-The Node SDK is the released Node.js SDK 0.5.0, vendored from
-[Lithe-IDEA/Lithe-core-rust](https://github.com/Lithe-IDEA/Lithe-core-rust).
-`sdk.lock.json.sdk` pins its tag `sdk-node-v0.5.0`, commit, release asset URL and
-SHA-256; every vendored file records its path inside the archive and its own
-SHA-256, and carries no local changes. `testSupport` identifies the
-test-support files taken from the Lithe host repository; `coreSource`
-independently selects the integration host (see **Core integration source**
-below). To update the SDK, take a newer released Node.js SDK archive, replace
-the vendored files with its contents, update the `sdk` release fields and every
-file hash, and run `node scripts/verify-sdk.mjs --download`, which also
-downloads the release archive and requires the vendored files to match it.
-Unpinned or changed vendor files are rejected before testing and packaging.
-
-## Core integration source
-
-CI and release verification explicitly check out `sdk.lock.json.coreSource.ref`
-(`main`) from the verified Core repository (`Lithe-IDEA/Lithe-core-rust`). The
-Core source must offer `litheLogging: 0`; preparation rejects a Core checkout
-missing the typed operation catalog rather than attempting an old-protocol
-fallback. It records the resolved commit and exact source SHA-256; this moving
-test ref is not presented as a pinned release artifact. SDK vendor hashes and
-the test-support source remain independently pinned.
-
-Local validation can select a particular real Core checkout and revision:
+Locally another real Core checkout and revision can be selected:
 
 ```sh
-node scripts/prepare-core.mjs --source /path/to/Lithe-core-rust --ref HEAD --working-tree --target-dir /path/to/Lithe-core-rust/rust/target
-LITHE_SVN_INTEGRATION=1 node scripts/test.mjs
+node scripts/prepare-core.mjs --source /path/to/Lithe-core-rust --ref HEAD [--working-tree] [--target-dir /path/to/target]
 ```
 
-`--working-tree` is a deliberate opt-in for local unpublished host changes;
-without it, dirty sources are rejected. The origin must still match the host
-repository and HEAD must resolve to the selected ref. The source remains
-unchanged: a test-only Rust executable links the built Core library in the
-plugin's private `.artifacts/core-target/`. Preparation records tracked and
-untracked `rust/` and `shared/` bytes, the harness and executable hashes;
-tests reject any drift after preparation. A caller may reuse an existing
-Cargo target with `--target-dir`, but never shares plugin state or log files.
+`--working-tree` deliberately accepts uncommitted Core changes; without it,
+dirty sources are rejected. The origin must be `Lithe-IDEA/Lithe-core-rust`
+and HEAD must resolve to the selected ref. Preparation records the source
+bytes and the harness and executable hashes, and tests reject any drift after
+it. `LITHE_SVN` selects an svn client other than the first on `PATH`. Every
+Core request and provider event wait is bounded, and each test stops its
+provider session and Core process even when an assertion fails.
+
+CI tests and builds the backend for all three archives, runs the scenario on
+macOS and Windows, and validates the archives against Lithe Store's rules.
+Pushing a tag `v<version>` that matches `plugin.json` publishes them.
 
 ## License
 

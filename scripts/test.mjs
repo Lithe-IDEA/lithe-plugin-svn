@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { repository, verifySdk } from './verify-sdk.mjs';
+import { repository } from './repository.mjs';
 import { runProcess } from '../vendor/lithe-testing/test-timing-lib.mjs';
 
-await verifySdk();
 const tests = (await readdir(join(repository, 'test'))).filter((name) => name.endsWith('.test.mjs')).sort();
 const directory = join(repository, '.artifacts/test-stability');
 await mkdir(directory, { recursive: true });

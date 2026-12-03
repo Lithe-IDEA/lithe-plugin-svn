@@ -32,6 +32,11 @@ select the ZIP, review the provider command, the svn client and its network use,
 and restart. Enable Subversion, then open a project that is, or contains, a
 Subversion working copy.
 
+In Settings → Build, Execution, Deployment → Toolchains, select **Node.js**
+declared by **Subversion** to check or choose an installation. The directory
+should contain `bin/node`. Automatic discovery checks the shell's `node`,
+mise's default `latest` link, and the standard macOS Homebrew locations.
+
 ## How it works
 
 The plugin ID is `io.github.lithe-idea.svn-support`. The manifest declares a

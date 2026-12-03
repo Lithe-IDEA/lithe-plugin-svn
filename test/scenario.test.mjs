@@ -188,11 +188,36 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   });
   assert.equal(plan.status, 'ok', JSON.stringify(plan));
   assert.deepEqual(plan.plan.vcsProvider.tool.commands, ['svn']);
+  const { tool, entry, minimumVersion, runtimeArguments = [] } = plan.plan.launch;
+  const registry = { plugins: [{ manifest }] };
+  const platform = process.platform === 'darwin' ? 'macos' : 'linux';
+  const discovery = await core.call('toolchains.discoveryPlan', { registry, platform });
+  assert.equal(discovery.status, 'ok', JSON.stringify(discovery));
+  assert.ok(discovery.plan.tools.some((item) => item.tool === tool),
+    `toolchain ${tool} is unavailable: definitionUnavailable`);
+
+  const nodeExecutable = await realpath(process.execPath);
+  const nodeBin = dirname(nodeExecutable);
+  const nodeHome = dirname(nodeBin);
+  const resolved = await core.call('toolchains.resolve', {
+    registry, platform, tool, minimumVersion, workspaceRoot: workspace, directory: '.',
+    operationID: 'svn-node', generation: 1, fixed: { home: nodeHome },
+    filesystem: [workspace, nodeHome, nodeBin, nodeExecutable].map((path) => ({
+      path, canonicalPath: path, kind: path === nodeExecutable ? 'file' : 'directory', executable: path === nodeExecutable,
+    })),
+    probes: [{ executable: nodeExecutable, exitCode: 0, output: process.version }],
+  });
+  assert.equal(resolved.resolution?.outcome.kind, 'resolved', JSON.stringify(resolved));
+  const { executable, home } = resolved.resolution.outcome.selection;
+  const launch = await core.call('toolchains.instantiateLaunch', {
+    registry, tool, executable, home, entry, runtimeArguments, arguments: plan.plan.arguments,
+  });
+  assert.equal(launch.status, 'ok', JSON.stringify(launch));
   const session = await core.startSession({
     providerId: `vcsProvider:${manifest.id}:${VCS}`,
     pluginId: manifest.id,
-    executable: process.execPath,
-    arguments: [...(plan.plan.launch.runtimeArguments ?? []), plan.plan.launch.entry, ...plan.plan.arguments],
+    executable: launch.launch.executable,
+    arguments: launch.launch.arguments,
     workspace,
     environment: NO_TIMESTAMP_SLEEP,
   });

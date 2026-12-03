@@ -459,7 +459,9 @@ pub fn parse_log(source: &str, root_path: Option<&str>) -> Result<Vec<LogEntry>,
                 revision: entry.attribute("revision").map(str::to_owned),
                 author: entry.text_of("author").map(str::to_owned),
                 date: entry.text_of("date").map(str::to_owned),
-                message: entry.text_of("msg").unwrap_or("").to_owned(),
+                // The repository keeps log messages with LF; on Windows svn
+                // prints them with CRLF.
+                message: entry.text_of("msg").unwrap_or("").replace("\r\n", "\n"),
                 changes: log_changes(&paths, root_path),
             }
         })
@@ -875,6 +877,16 @@ mod tests {
             ]
         );
         assert!(parse_log(source, None).unwrap()[0].changes.is_empty());
+    }
+
+    #[test]
+    fn windows_line_endings_in_messages_become_lf() {
+        let source =
+            "<log><logentry revision=\"4\"><msg>Second\r\n\r\nWith a body.</msg></logentry></log>";
+        assert_eq!(
+            parse_log(source, None).unwrap()[0].message,
+            "Second\n\nWith a body."
+        );
     }
 
     #[test]

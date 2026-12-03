@@ -1,0 +1,26 @@
+[package]
+name = "svn-provider"
+description = "The Subversion plugin's backend: answers Lithe's VCS provider contract by running the user's svn client in the working copy and reading its --xml output."
+# Kept equal to the plugin's version; scripts/package.mjs refuses a mismatch.
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.87"
+publish = false
+
+[[bin]]
+name = "svn-provider"
+path = "src/main.rs"
+
+[dependencies]
+# The Rust SDK's VCS support (litheVcs) is in Lithe-core-rust PR #253, not
+# merged or released yet. Pin its head; move to the merge commit, then to a
+# release tag.
+lithe-plugin-sdk = { git = "https://github.com/Lithe-IDEA/Lithe-core-rust", rev = "9eeb0121a19f9f4c701f7f400b9664d412946241" }
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"

@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { repository, verifySdk } from './verify-sdk.mjs';
-import { runProcess } from '../vendor/lithe-plugin-sdk/src/index.mjs';
+import { coreRepository, repository } from './repository.mjs';
+import { run as runCommand } from './run.mjs';
 import { digest, identifyCore, target } from './core-source.mjs';
+import { pinnedCoreRevision } from './core-ref.mjs';
 
-await verifySdk();
-const lock = JSON.parse(await readFile(join(repository, 'sdk.lock.json'), 'utf8'));
 let source = join(repository, '.artifacts/lithe-core');
-let ref = lock.coreSource.ref;
+// The Core the backend's SDK comes from, unless --ref names another.
+let ref = pinnedCoreRevision();
 let workingTree = false;
 let buildTarget = join(target, 'build');
 for (let index = 2; index < process.argv.length; index++) {
@@ -20,15 +20,15 @@ for (let index = 2; index < process.argv.length; index++) {
   else throw new Error(`Unknown preparation option: ${option}`);
 }
 if (!ref || ref.startsWith('-')) throw new Error('A real source ref is required.');
-const before = await identifyCore(source, ref, workingTree, lock.coreSource.repository);
+const before = await identifyCore(source, ref, workingTree, coreRepository);
 await mkdir(target, { recursive: true });
 await rm(join(target, 'prepared.json'), { force: true });
 const harness = join(repository, 'test/core-harness.rs');
-const binary = join(target, 'svn-plugin-harness');
+const binary = join(target, process.platform === 'win32' ? 'svn-plugin-harness.exe' : 'svn-plugin-harness');
 const harnessCrate = join(target, 'harness');
 const logs = [];
 async function run(command, args) {
-  const result = await runProcess(command, args, { signal: AbortSignal.timeout(600000), maxOutputBytes: 4 * 1024 * 1024 });
+  const result = await runCommand(command, args, { timeoutMs: 600000, maxOutputBytes: 4 * 1024 * 1024 });
   logs.push(result.stdout + result.stderr);
   await writeFile(join(target, 'build.log'), logs.join('\n'));
   if (result.exitCode !== 0 || result.truncated) throw new Error(`Core bridge build failed; see ${join(target, 'build.log')}`);
@@ -64,7 +64,7 @@ const builtBinary = join(buildTarget, 'debug', process.platform === 'win32' ? 's
 await rm(binary, { force: true });
 await copyFile(builtBinary, binary);
 
-const after = await identifyCore(source, ref, workingTree, lock.coreSource.repository);
+const after = await identifyCore(source, ref, workingTree, coreRepository);
 if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('Core source changed while building; prepare it again.');
 await writeFile(join(target, 'prepared.json'), JSON.stringify({ ...before, identity: before, harnessSha256: await digest(harness), binarySha256: await digest(binary) }, null, 2) + '\n');
 console.log(`Prepared Core ${before.revision} ref=${ref} dirty=${before.dirty} sha256=${before.sourceSha256}`);

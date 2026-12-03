@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { repository, verifySdk } from '../../scripts/verify-sdk.mjs';
+import { repository } from '../../scripts/repository.mjs';
 import { verifyPreparedCore as verifyCoreIdentity } from '../../scripts/core-source.mjs';
 
 export const integration = process.env.LITHE_SVN_INTEGRATION === '1';
 export const integrationSkip = integration ? false : 'Prepare Core and set LITHE_SVN_INTEGRATION=1 for integration tests.';
-const binary = join(repository, '.artifacts/core-target/svn-plugin-harness');
+const binary = join(repository, '.artifacts/core-target', process.platform === 'win32' ? 'svn-plugin-harness.exe' : 'svn-plugin-harness');
 /** Bound for one Core request; event waits ask Core for at most a second. */
 const REQUEST_TIMEOUT = 10_000;
 /** Bound for waiting on one provider event. */
@@ -16,7 +17,6 @@ export const EVENT_TIMEOUT = 20_000;
 
 let verified;
 async function verifyPreparedCore() {
-  await verifySdk();
   await verifyCoreIdentity(binary, join(repository, 'test/core-harness.rs'));
 }
 
@@ -87,7 +87,7 @@ export class Core {
       arguments: args,
       environment,
       // Directory URI with a trailing slash, as the macOS host sends it.
-      rootUri: `file://${workspace}/`,
+      rootUri: `${pathToFileURL(workspace).href}/`,
       workingDirectory: workspace,
       initializeTimeoutMilliseconds: EVENT_TIMEOUT,
       requestTimeoutMilliseconds: EVENT_TIMEOUT,

@@ -122,7 +122,7 @@ impl<'a> Call<'a> {
         Ok(Self {
             params,
             context,
-            root: PathBuf::from(root),
+            root: PathBuf::from(plain_path(root)),
             tool,
         })
     }
@@ -601,6 +601,17 @@ impl<'a> Call<'a> {
     }
 }
 
+/// `path` without the Windows verbatim prefix (`\\?\C:\…`, `\\?\UNC\server\…`)
+/// that Core's canonical paths carry on Windows. svn never prints it, so the
+/// provider runs svn and compares its output with the ordinary spelling.
+fn plain_path(path: &str) -> String {
+    if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else {
+        path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
+    }
+}
+
 /// The root as given and as svn resolves it (`/tmp` is `/private/tmp` on
 /// macOS; Windows canonical paths carry a `\\?\` prefix svn does not print).
 fn root_spellings(root: &Path) -> Vec<String> {
@@ -608,10 +619,7 @@ fn root_spellings(root: &Path) -> Vec<String> {
     let mut spellings = vec![given.clone()];
     if let Ok(real) = std::fs::canonicalize(root) {
         let real = real.to_string_lossy().into_owned();
-        let real = real
-            .strip_prefix(r"\\?\")
-            .map(str::to_owned)
-            .unwrap_or(real);
+        let real = plain_path(&real);
         if real != given {
             spellings.push(real);
         }
@@ -753,6 +761,17 @@ impl Drop for Scratch {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_verbatim_prefixes_are_removed() {
+        assert_eq!(plain_path(r"\\?\C:\work\copy"), r"C:\work\copy");
+        assert_eq!(
+            plain_path(r"\\?\UNC\server\share\copy"),
+            r"\\server\share\copy"
+        );
+        assert_eq!(plain_path(r"C:\work"), r"C:\work");
+        assert_eq!(plain_path("/tmp/copy"), "/tmp/copy");
+    }
 
     #[test]
     fn lines_are_counted_as_an_editor_counts_them() {

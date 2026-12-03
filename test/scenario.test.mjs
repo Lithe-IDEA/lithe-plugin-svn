@@ -177,7 +177,8 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   assert.equal(detection.status, 'ok', JSON.stringify(detection));
   const root = detection.detection.roots.find((candidate) => candidate.vcs === VCS);
   assert.ok(root, `no Subversion root: ${JSON.stringify(detection)}`);
-  assert.equal(root.path, workspace);
+  // On Windows Core reports the canonical path, with its \\?\ prefix.
+  assert.equal(root.path.replace(/^\\\\\?\\/, ''), workspace);
 
   const plan = await core.call('plugins.declarative.languageServerLaunchPlan', {
     manifest,
@@ -211,7 +212,7 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
     annotate: 0, baseContent: 0, checkin: 0, cleanup: 0, conflicts: 0,
     fileHistory: 0, fileOperations: 0, history: 0, rollback: 0, status: 0, update: 0,
   });
-  const provider = new Provider(core, session, { capabilities, root: workspace, tool: svnPath });
+  const provider = new Provider(core, session, { capabilities, root: root.path, tool: svnPath });
 
   // A client the host resolved but that cannot run is its own error.
   provider.tool = join(scratch, 'missing/svn');

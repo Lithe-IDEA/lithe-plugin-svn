@@ -17,6 +17,11 @@ export default async function* report(events) {
       maxMs: data.file?.endsWith('scenario.test.mjs') ? 90000 : 15000,
       details: data.details?.error ? inspect(data.details.error) : ''
     });
+    // The spec reporter prints failures only when the run ends, which a
+    // process left behind by the failed test can delay past the timeout.
+    if (type === 'test:fail' && data.details?.error) {
+      yield `✖ ${data.name}\n${inspect(data.details.error, { depth: 4 })}\n`;
+    }
   }
   const directory = join(repository, '.artifacts/test-stability');
   await mkdir(directory, { recursive: true });

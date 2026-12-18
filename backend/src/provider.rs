@@ -239,7 +239,7 @@ impl<'a> Call<'a> {
             "head": {
                 "revision": out::revision_of(info.revision.as_deref()),
                 "branch": null,
-                "location": info.url,
+                "location": info.display_location(),
             },
             "changes": out::status_changes(&entries),
             "truncated": false,

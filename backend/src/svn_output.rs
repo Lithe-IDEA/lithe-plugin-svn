@@ -158,6 +158,13 @@ pub struct Info {
     pub repository_path: Option<String>,
 }
 
+impl Info {
+    /// The location shown beside the working revision in the status panel.
+    pub fn display_location(&self) -> Option<String> {
+        self.url.as_deref().map(percent_decode)
+    }
+}
+
 /// Decodes `%XX` escapes of a URL path.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -624,6 +631,20 @@ mod tests {
         )));
         assert!(not_working_copy(&fixture("errors/status-outside.txt")));
         assert!(!not_working_copy(""));
+    }
+
+    #[test]
+    fn status_decodes_the_location_once_and_keeps_the_original_url() {
+        let url = "https://svn.simple.com/svn/%E4%B8%AD%E6%96%87%E7%9B%AE%E5%BD%95%2F%E4%B8%AD%E6%96%87-%E4%BA%8C%E7%BA%A7%E7%9B%AE%E5%BD%95";
+        let info = parse_info(&format!("<info><entry><url>{url}</url></entry></info>")).unwrap();
+        assert_eq!(
+            info.display_location().as_deref(),
+            Some("https://svn.simple.com/svn/中文目录/中文-二级目录")
+        );
+        assert_eq!(info.url.as_deref(), Some(url));
+
+        let literal = parse_info("<info><entry><url>https://h/%252F</url></entry></info>").unwrap();
+        assert_eq!(literal.display_location().as_deref(), Some("https://h/%2F"));
     }
 
     #[test]

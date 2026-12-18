@@ -157,7 +157,7 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
   const svn = svnRunner(svnPath, join(scratch, 'svn-config'));
   const repository = join(scratch, 'repository');
   execFileSync(join(dirname(svnPath), `svnadmin${EXE}`), ['create', repository], { timeout: 30_000 });
-  const trunk = `${pathToFileURL(repository).href}/trunk`;
+  const trunk = pathToFileURL(join(repository, '中文目录')).href;
   svn(scratch, ['mkdir', '-m', 'Create trunk', '--username', 'alice', trunk]);
   const workspace = join(scratch, 'workspace');
   const other = join(scratch, 'other');
@@ -239,7 +239,7 @@ test('the plugin works on a real working copy through Lithe Core', { skip: integ
     change('docs/b.txt', 'missing'),
   ]);
   assert.deepEqual((await provider.request('status')).head, {
-    revision: { id: '2', display: 'r2', kind: 'number' }, branch: null, location: trunk,
+    revision: { id: '2', display: 'r2', kind: 'number' }, branch: null, location: decodeURIComponent(trunk),
   });
   await provider.request('fileOperation', { kind: 'add', paths: ['c.txt'] });
   assert.deepEqual((await provider.changes())[1], change('c.txt', 'added'));

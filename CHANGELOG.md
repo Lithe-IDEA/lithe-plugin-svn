@@ -6,6 +6,22 @@ publish a version without one, so write it before pushing the tag. Write for
 users: what changed for them and what they need; leave maintainer reminders
 out. Versions before 0.2.0 are described on their GitHub Releases.
 
+## 0.2.1
+
+### 更新内容
+
+- **仓库地址显示为可读的文字**：Subversion 面板里修订号旁的仓库地址，中文等非 ASCII 目录名不再显示成 `%E4%B8%AD` 这样的编码，`%2F` 也显示为 `/`。目录名里的 `#` 和 `?` 仍显示为 `%23` 和 `%3F`。
+
+需要自行安装 Subversion 1.8 或更新版本（`svn` 在 PATH 中可用）。
+
+---
+
+### Changes
+
+- **Readable repository address**: in the Subversion panel, the address beside the revision number now shows Chinese and other non-ASCII directory names as text instead of escapes such as `%E4%B8%AD`, and `%2F` as `/`. A `#` or `?` in a directory name still shows as `%23` or `%3F`.
+
+Requires Subversion 1.8 or newer, installed by the user (`svn` on PATH).
+
 ## 0.2.0
 
 Lithe 桌面端的 Subversion 版本控制插件，支持 macOS（Apple Silicon 与 Intel）和 Windows（x64 与 ARM64），插件契约 v0（`requires: { "vcsProviders": 0 }`），日志接入统一的插件诊断（`litheLogging: 0`）。

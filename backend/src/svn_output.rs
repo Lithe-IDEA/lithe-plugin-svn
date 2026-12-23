@@ -158,6 +158,34 @@ pub struct Info {
     pub repository_path: Option<String>,
 }
 
+impl Info {
+    /// The location shown beside the working revision in the status panel:
+    /// `url` with a readable path.
+    ///
+    /// Core reads the location as a URL: it drops user info, query, and
+    /// fragment and rejects control characters. So only the path is decoded,
+    /// and `?`, `#`, and control characters in it stay escaped.
+    pub fn display_location(&self) -> Option<String> {
+        let url = self.url.as_deref()?;
+        let path = url
+            .find("://")
+            .map(|scheme| scheme + 3)
+            .and_then(|authority| url[authority..].find('/').map(|slash| authority + slash))
+            .unwrap_or(url.len());
+        let mut location = url[..path].to_owned();
+        for character in percent_decode(&url[path..]).chars() {
+            if matches!(character, '?' | '#') || character.is_control() {
+                for byte in character.encode_utf8(&mut [0; 4]).bytes() {
+                    location.push_str(&format!("%{byte:02X}"));
+                }
+            } else {
+                location.push(character);
+            }
+        }
+        Some(location)
+    }
+}
+
 /// Decodes `%XX` escapes of a URL path.
 fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
@@ -624,6 +652,41 @@ mod tests {
         )));
         assert!(not_working_copy(&fixture("errors/status-outside.txt")));
         assert!(!not_working_copy(""));
+    }
+
+    #[test]
+    fn status_decodes_the_location_once_and_keeps_the_original_url() {
+        let url = "https://svn.simple.com/svn/%E4%B8%AD%E6%96%87%E7%9B%AE%E5%BD%95%2F%E4%B8%AD%E6%96%87-%E4%BA%8C%E7%BA%A7%E7%9B%AE%E5%BD%95";
+        let info = parse_info(&format!("<info><entry><url>{url}</url></entry></info>")).unwrap();
+        assert_eq!(
+            info.display_location().as_deref(),
+            Some("https://svn.simple.com/svn/中文目录/中文-二级目录")
+        );
+        assert_eq!(info.url.as_deref(), Some(url));
+
+        let literal = parse_info("<info><entry><url>https://h/%252F</url></entry></info>").unwrap();
+        assert_eq!(literal.display_location().as_deref(), Some("https://h/%2F"));
+    }
+
+    #[test]
+    fn the_location_keeps_escapes_core_would_read_as_url_syntax() {
+        let location = |url: &str| {
+            parse_info(&format!("<info><entry><url>{url}</url></entry></info>"))
+                .unwrap()
+                .display_location()
+                .unwrap()
+        };
+        assert_eq!(
+            location("https://h/svn/C%23/a%3Fb/%E4%B8%AD"),
+            "https://h/svn/C%23/a%3Fb/中"
+        );
+        assert_eq!(location("https://h/a%0Ab%C2%85"), "https://h/a%0Ab%C2%85");
+        // A decoded `/` in the user info would hide it from Core.
+        assert_eq!(
+            location("https://corp%2Fme@h/%E4%B8%AD"),
+            "https://corp%2Fme@h/中"
+        );
+        assert_eq!(location("svn://h"), "svn://h");
     }
 
     #[test]

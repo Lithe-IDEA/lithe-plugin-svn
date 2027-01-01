@@ -150,7 +150,7 @@ Core request and provider event wait is bounded, and each test stops its
 provider session and Core process even when an assertion fails.
 
 ARM64 Ubuntu cross-compiles both Windows targets with cargo-xwin and LLVM.
-macOS merges and signs the universal binary. PR and main CI run the Core
+It also builds and signs the universal Mac binary with Zig, cargo-zigbuild and rcodesign. PR and main CI run the Core
 scenario with the packaged backends on macOS and Windows. Tag builds skip
 the native tests and Core harness and still validate the archives against Lithe Store's rules.
 Pushing a tag `v<version>` that matches `plugin.json` publishes them, with the

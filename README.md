@@ -112,7 +112,7 @@ directory or idle task of its own.
 
 ```sh
 cd backend && cargo test --locked && cd ..   # parsing and helpers, no svn needed
-node scripts/build-backend.mjs darwin        # or windows-x64 / windows-arm64, on that system
+node scripts/build-backend.mjs darwin        # or windows-x64 / windows-arm64 using cargo-xwin on Linux or MSVC on Windows
 node scripts/package.mjs --platforms darwin  # dist/ ZIP and SHA-256
 ```
 
@@ -149,8 +149,10 @@ it. `LITHE_SVN` selects an svn client other than the first on `PATH`. Every
 Core request and provider event wait is bounded, and each test stops its
 provider session and Core process even when an assertion fails.
 
-CI tests and builds the backend for all three archives, runs the scenario on
-macOS and Windows, and validates the archives against Lithe Store's rules.
+ARM64 Ubuntu cross-compiles both Windows targets with cargo-xwin and LLVM.
+macOS merges and signs the universal binary. PR and main CI run the Core
+scenario with the packaged backends on macOS and Windows. Tag builds skip
+the native tests and Core harness and still validate the archives against Lithe Store's rules.
 Pushing a tag `v<version>` that matches `plugin.json` publishes them, with the
 `## <version>` section of `CHANGELOG.md` as the release notes; the release
 fails when that section is missing, so add it before tagging.

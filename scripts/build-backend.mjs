@@ -7,13 +7,15 @@
 //   darwin          svn-provider, a universal binary of aarch64- and x86_64-apple-darwin
 //                   joined with lipo and signed ad hoc, which Apple Silicon needs
 //                   to run it. macOS only.
-//   windows-x64     svn-provider.exe for x86_64-pc-windows-msvc. Windows only.
-//   windows-arm64   svn-provider.exe for aarch64-pc-windows-msvc, cross-built on x64
-//                   Windows with the MSVC ARM64 tools. Windows only.
+//   windows-x64     svn-provider.exe for x86_64-pc-windows-msvc.
+//   windows-arm64   svn-provider.exe for aarch64-pc-windows-msvc.
 //
 // Next to the program it writes THIRD_PARTY_LICENSES.txt: every crate linked
 // into that platform's build, its license, and the license files it ships, read
 // from `cargo metadata`; crates only the tests use are left out. The targets must be installed (`rustup target add`).
+//
+// Linux hosts use cargo-xwin and LLVM for both MSVC targets. Windows hosts
+// use the native toolchain. Only macOS can merge and sign the Darwin slices.
 //
 // Usage: node scripts/build-backend.mjs <darwin|windows-x64|windows-arm64>
 
@@ -36,7 +38,8 @@ if (!spec) {
   console.error(`usage: node scripts/build-backend.mjs <${Object.keys(PLATFORMS).join("|")}>`);
   process.exit(2);
 }
-if (process.platform !== spec.host) {
+const useXwin = process.platform === "linux" && spec.host === "win32";
+if (process.platform !== spec.host && !useXwin) {
   console.error(`✗ ${platform} builds on ${spec.host}, this is ${process.platform}`);
   process.exit(1);
 }
@@ -46,7 +49,7 @@ rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
 
 const built = spec.targets.map((target) => {
-  execFileSync("cargo", ["build", "--release", "--locked", "--target", target], {
+  execFileSync("cargo", [...(useXwin ? ["xwin"] : []), "build", "--release", "--locked", "--target", target], {
     cwd: BACKEND, stdio: "inherit", timeout: CARGO_TIMEOUT_MS,
   });
   return join(BACKEND, "target", target, "release", spec.program);

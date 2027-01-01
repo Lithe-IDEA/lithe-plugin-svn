@@ -150,9 +150,9 @@ Core request and provider event wait is bounded, and each test stops its
 provider session and Core process even when an assertion fails.
 
 ARM64 Ubuntu cross-compiles both Windows targets with cargo-xwin and LLVM.
-It also builds and signs the universal Mac binary with Zig, cargo-zigbuild and rcodesign. PR and main CI run the Core
-scenario with the packaged backends on macOS and Windows. Tag builds skip
-the native tests and Core harness and still validate the archives against Lithe Store's rules.
+It also builds and signs the universal Mac binary with Zig, cargo-zigbuild and rcodesign. Ready pull requests and main run the Core
+scenario with the packaged backends on macOS and Windows. Drafts run backend unit tests on Linux.
+All builds, including releases, validate the archives against Lithe Store's rules.
 Pushing a tag `v<version>` that matches `plugin.json` publishes them, with the
 `## <version>` section of `CHANGELOG.md` as the release notes; the release
 fails when that section is missing, so add it before tagging.

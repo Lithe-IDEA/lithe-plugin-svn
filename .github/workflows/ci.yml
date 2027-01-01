@@ -8,6 +8,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
       tag:
@@ -71,7 +72,7 @@ jobs:
           path: .artifacts/backend-windows-arm64
           if-no-files-found: error
 
-  backend:
+  darwin:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
@@ -100,6 +101,9 @@ jobs:
           tar -xzf rcodesign.tar.gz "$archive/rcodesign"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Run backend unit tests on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: cargo test --locked --manifest-path backend/Cargo.toml
       - name: Cross-compile and sign both Mac architectures
         run: |
           node scripts/build-backend.mjs darwin
@@ -117,8 +121,8 @@ jobs:
   # The shipped package for the runner's platform against Lithe Core, built
   # from the Core commit the backend's SDK is pinned to, and a real svn.
   scenario:
-    if: inputs.tag == ''
-    needs: [backend, windows]
+    if: inputs.tag == '' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [darwin, windows]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -186,11 +190,8 @@ jobs:
           retention-days: 7
 
   package:
-    # A skipped scenario is expected only for tag builds. Build failures always block packaging.
-    needs: [backend, windows, scenario]
-    if: >-
-      ${{ !cancelled() && needs.backend.result == 'success' && needs.windows.result == 'success' &&
-          (inputs.tag != '' || needs.scenario.result == 'success') }}
+    # Validate the archives independently of the native Core scenarios.
+    needs: [darwin, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

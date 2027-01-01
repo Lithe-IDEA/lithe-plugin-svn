@@ -2,12 +2,13 @@ name: CI
 
 # Tests and builds the backend for every archive, runs the end-to-end
 # scenario against Lithe Core and a real svn on macOS and Windows, and
-# packages the archives. release.yml calls this with the release tag, and then
-# the package job also uploads the archives as the `release` artifact.
+# packages the archives. release.yml passes a tag to build and validate
+# archives without starting the Core harness or running native tests.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
       tag:
@@ -20,48 +21,108 @@ permissions:
   contents: read
 
 jobs:
-  # A universal binary on macOS; x64 and ARM64 (cross-built with the MSVC
-  # ARM64 tools) on Windows. Tests run on the build machine's own target.
-  backend:
-    runs-on: ${{ matrix.os }}
+  # Both MSVC targets share the SDK download and host build dependencies.
+  windows:
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: darwin
-            os: macos-latest
-            targets: aarch64-apple-darwin x86_64-apple-darwin
-          - platform: windows-x64
-            os: windows-latest
-            targets: x86_64-pc-windows-msvc
-          - platform: windows-arm64
-            os: windows-latest
-            targets: aarch64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install the Rust targets
-        shell: bash
-        run: rustup target add ${{ matrix.targets }}
-      - name: Test the backend
-        if: matrix.platform != 'windows-arm64'
-        working-directory: backend
-        run: cargo test --locked
-      - name: Build the backend
-        run: node scripts/build-backend.mjs ${{ matrix.platform }}
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-pc-windows-msvc, aarch64-pc-windows-msvc
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2
+        with:
+          tool: cargo-xwin@0.25.0
+      - name: Use the runner's LLVM tools for MSVC
+        run: echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/cargo-xwin/xwin
+          key: cargo-xwin-0.25.0-msvc-x64-arm64
+      - name: Cross-compile both Windows backends
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          node scripts/build-backend.mjs windows-x64
+          node scripts/build-backend.mjs windows-arm64
+      - name: Check Windows runtime dependencies
+        run: |
+          for backend in .artifacts/backend-windows-{x64,arm64}/svn-provider.exe; do
+            llvm-objdump -p "$backend" > "$RUNNER_TEMP/imports.txt"
+            grep -i 'DLL Name:' "$RUNNER_TEMP/imports.txt"
+            if grep -Ei 'DLL Name:.*(VCRUNTIME|MSVCP|libgcc|libstdc|libwinpthread)' "$RUNNER_TEMP/imports.txt"; then
+              echo "::error::$backend requires a separate compiler runtime"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: backend-${{ matrix.platform }}
-          path: .artifacts/backend-${{ matrix.platform }}
+          name: backend-windows-x64
+          path: .artifacts/backend-windows-x64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-windows-arm64
+          path: .artifacts/backend-windows-arm64
+          if-no-files-found: error
+
+  darwin:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: '0.15.2'
+          use-cache: false
+      - uses: taiki-e/install-action@3e258e9f8bebcb4a8b78db183a4c155b8469827b # v2
+        with:
+          tool: cargo-zigbuild@0.25.1
+      - name: Install the ad-hoc signer and select LLVM
+        run: |
+          cd "$RUNNER_TEMP"
+          archive=apple-codesign-0.29.0-aarch64-unknown-linux-musl
+          curl -fsSL --retry 3 --max-time 180 "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/$archive.tar.gz" -o rcodesign.tar.gz
+          echo '4af92c87ddf52f5f2d1258a3b4e56c7dcb8f1b2468df744976c5f139e031961f  rcodesign.tar.gz' | sha256sum -c -
+          tar -xzf rcodesign.tar.gz "$archive/rcodesign"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Run backend unit tests on draft pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: cargo test --locked --manifest-path backend/Cargo.toml
+      - name: Cross-compile and sign both Mac architectures
+        run: |
+          node scripts/build-backend.mjs darwin
+          backend=.artifacts/backend-darwin/svn-provider
+          llvm-lipo "$backend" -verify_arch arm64 x86_64
+          for arch in arm64 x86_64; do
+            llvm-objdump --macho --arch="$arch" --private-headers "$backend" | grep LC_CODE_SIGNATURE
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-darwin
+          path: .artifacts/backend-darwin
           if-no-files-found: error
 
   # The shipped package for the runner's platform against Lithe Core, built
   # from the Core commit the backend's SDK is pinned to, and a real svn.
   scenario:
-    needs: backend
+    if: inputs.tag == '' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [darwin, windows]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -81,6 +142,13 @@ jobs:
         with:
           name: backend-${{ matrix.platform }}
           path: .artifacts/backend-${{ matrix.platform }}
+      - name: Verify the universal backend
+        if: runner.os == 'macOS'
+        run: |
+          chmod +x .artifacts/backend-darwin/svn-provider
+          codesign --verify --strict --all-architectures .artifacts/backend-darwin/svn-provider
+      - name: Test the native backend
+        run: cargo test --locked --manifest-path backend/Cargo.toml
       - name: Install Subversion (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -122,11 +190,14 @@ jobs:
           retention-days: 7
 
   package:
-    needs: [backend, scenario]
+    # Validate the archives independently of the native Core scenarios.
+    needs: [darwin, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22

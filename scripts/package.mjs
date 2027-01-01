@@ -32,9 +32,9 @@ export const pluginID = 'io.github.lithe-idea.svn-support';
 const ASSET_PREFIX = 'svn-support';
 const PROVIDER_PATH = 'bin/svn-provider';
 export const PLATFORMS = {
-  darwin: { program: 'svn-provider', builtOn: 'macOS' },
-  'windows-x64': { program: 'svn-provider.exe', builtOn: 'Windows' },
-  'windows-arm64': { program: 'svn-provider.exe', builtOn: 'Windows' },
+  darwin: { program: 'svn-provider', builtOn: 'Linux (cargo-zigbuild + rcodesign) or macOS' },
+  'windows-x64': { program: 'svn-provider.exe', builtOn: 'Linux (cargo-xwin) or Windows' },
+  'windows-arm64': { program: 'svn-provider.exe', builtOn: 'Linux (cargo-xwin) or Windows' },
 };
 
 /** The platform whose backend runs on this machine, for local tests. */

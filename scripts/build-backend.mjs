@@ -6,14 +6,16 @@
 //
 //   darwin          svn-provider, a universal binary of aarch64- and x86_64-apple-darwin
 //                   joined with lipo and signed ad hoc, which Apple Silicon needs
-//                   to run it. macOS only.
-//   windows-x64     svn-provider.exe for x86_64-pc-windows-msvc. Windows only.
-//   windows-arm64   svn-provider.exe for aarch64-pc-windows-msvc, cross-built on x64
-//                   Windows with the MSVC ARM64 tools. Windows only.
+//                   to run it. Built on macOS or Linux.
+//   windows-x64     svn-provider.exe for x86_64-pc-windows-msvc.
+//   windows-arm64   svn-provider.exe for aarch64-pc-windows-msvc.
 //
 // Next to the program it writes THIRD_PARTY_LICENSES.txt: every crate linked
 // into that platform's build, its license, and the license files it ships, read
 // from `cargo metadata`; crates only the tests use are left out. The targets must be installed (`rustup target add`).
+//
+// Linux hosts use cargo-xwin and LLVM for both MSVC targets. Windows hosts
+// use the native toolchain. Linux uses cargo-zigbuild and rcodesign for Darwin.
 //
 // Usage: node scripts/build-backend.mjs <darwin|windows-x64|windows-arm64>
 
@@ -36,7 +38,9 @@ if (!spec) {
   console.error(`usage: node scripts/build-backend.mjs <${Object.keys(PLATFORMS).join("|")}>`);
   process.exit(2);
 }
-if (process.platform !== spec.host) {
+const useXwin = process.platform === "linux" && spec.host === "win32";
+const useZig = process.platform === "linux" && platform === "darwin";
+if (process.platform !== spec.host && !useXwin && !useZig) {
   console.error(`✗ ${platform} builds on ${spec.host}, this is ${process.platform}`);
   process.exit(1);
 }
@@ -45,14 +49,23 @@ const output = resolve(".artifacts", `backend-${platform}`);
 rmSync(output, { recursive: true, force: true });
 mkdirSync(output, { recursive: true });
 
-const built = spec.targets.map((target) => {
-  execFileSync("cargo", ["build", "--release", "--locked", "--target", target], {
+// universal2 builds both slices. Reserve space for the x86_64 signature command.
+const targets = useZig ? ["universal2-apple-darwin"] : spec.targets;
+const build = useZig ? ["zigbuild"] : useXwin ? ["xwin", "build"] : ["build"];
+if (useZig) {
+  process.env.MACOSX_DEPLOYMENT_TARGET ??= "11.0";
+  process.env.RUSTFLAGS = [process.env.RUSTFLAGS, "-C link-arg=-Wl,-headerpad,0x1000"].filter(Boolean).join(" ");
+}
+const built = targets.map((target) => {
+  execFileSync("cargo", [...build, "--release", "--locked", "--target", target], {
     cwd: BACKEND, stdio: "inherit", timeout: CARGO_TIMEOUT_MS,
   });
   return join(BACKEND, "target", target, "release", spec.program);
 });
 const program = join(output, spec.program);
-if (built.length === 1) {
+if (useZig) {
+  execFileSync("rcodesign", ["sign", built[0], program], { stdio: "inherit", timeout: 60_000 });
+} else if (built.length === 1) {
   copyFileSync(built[0], program);
 } else {
   execFileSync("lipo", ["-create", ...built, "-output", program], { stdio: "inherit", timeout: 60_000 });
